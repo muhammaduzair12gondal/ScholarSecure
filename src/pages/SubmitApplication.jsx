@@ -1,18 +1,28 @@
 import { CheckCircle2, FilePlus2, ShieldCheck, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Topbar from '../components/Topbar';
-import { createApplicationAPI, getStoredUser, SCHOLARSHIP_OPTIONS } from '../api';
+import { createApplicationAPI, getCurrentUser, SCHOLARSHIP_OPTIONS } from '../api';
 
 const initialForm = { scholarship: '', studyLevel: '', cgpa: '', statement: '' };
 
+function readDocument(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve({ name: file.name, base64: reader.result.split(',')[1] });
+    reader.onerror = () => reject(new Error('Could not read the selected document.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function SubmitApplication() {
-  const user = getStoredUser();
+  const user = getCurrentUser();
   const [form, setForm] = useState(initialForm);
   const [feedback, setFeedback] = useState(null);
   const [submitted, setSubmitted] = useState(null);
   const [loading, setLoading] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [fileError, setFileError] = useState('');
+  const fileInput = useRef(null);
 
   function updateField(event) {
     const { name, value } = event.target;
@@ -22,14 +32,24 @@ export default function SubmitApplication() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    setLoading(true);
     setFeedback(null);
+    const statement = form.statement.trim();
+    if (!form.scholarship || !form.studyLevel ||
+        !/^(?:[0-3](?:\.\d{1,2})?|4(?:\.0{1,2})?)$/.test(form.cgpa) || statement.length < 20 || statement.length > 500) {
+      setFeedback({ ok: false, message: 'Choose a scholarship and study level, enter a CGPA from 0 to 4, and write a 20–500 character statement.' });
+      return;
+    }
+    if (fileError) return;
+    setLoading(true);
 
     try {
-      const result = await createApplicationAPI(form);
+      const document = selectedFile ? await readDocument(selectedFile) : undefined;
+      const result = await createApplicationAPI({ ...form, statement, document });
       setFeedback({ ok: true, message: result.message });
       setSubmitted(result.application);
       setForm(initialForm);
+      setSelectedFile(null);
+      fileInput.current.value = '';
     } catch (err) {
       setFeedback({ ok: false, message: err.message || 'Submission failed.' });
     } finally {
@@ -44,15 +64,15 @@ export default function SubmitApplication() {
     if (!file) return;
 
     const allowedExtensions = ['pdf', 'doc', 'docx'];
-    const extension = file.name.split('.').pop()?.toLowerCase();
+    const extension = file.name.match(/\.([a-z]+)$/i)?.[1].toLowerCase();
     const maximumSize = 5 * 1024 * 1024;
-    if (!allowedExtensions.includes(extension)) {
-      setFileError('Only PDF, DOC or DOCX files are allowed.');
+    if (!allowedExtensions.includes(extension) || file.name.length > 120) {
+      setFileError('Choose a PDF, DOC or DOCX with a name of up to 120 characters.');
       event.target.value = '';
       return;
     }
-    if (file.size > maximumSize) {
-      setFileError('The supporting document must be 5 MB or smaller.');
+    if (!file.size || file.size > maximumSize) {
+      setFileError('The supporting document must be nonempty and 5 MB or smaller.');
       event.target.value = '';
       return;
     }
@@ -108,10 +128,12 @@ export default function SubmitApplication() {
             <label htmlFor="supportingDocument">Supporting document (optional)</label>
             <div className="file-input-wrap">
               <Upload size={18} />
-              <input id="supportingDocument" type="file" accept=".pdf,.doc,.docx" onChange={handleFileChange} />
+              <input id="supportingDocument" ref={fileInput} disabled={loading} type="file" accept=".pdf,.doc,.docx" onChange={handleFileChange} />
             </div>
             <div className="field-help"><span>PDF, DOC or DOCX · maximum 5 MB</span><span>{selectedFile ? selectedFile.name : 'No file selected'}</span></div>
-            {fileError && <div className="module-feedback error" role="alert">{fileError}</div>}
+            {fileError && <div className="module-feedback error" role="alert">{fileError}{' '}
+              <button type="button" onClick={() => setFileError('')}>Continue without a document</button>
+            </div>}
 
             {feedback && <div className={feedback.ok ? 'module-feedback success' : 'module-feedback error'} role="alert">{feedback.ok && <CheckCircle2 size={17} />}{feedback.message}</div>}
             <button className="button button-primary" type="submit" disabled={loading}>

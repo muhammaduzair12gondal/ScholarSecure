@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronUp, FileSearch, Search, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import Topbar from '../components/Topbar';
-import { fetchApplications, maskCnic, maskPhone } from '../api';
+import { documentURL, fetchApplications } from '../api';
 
 export default function TrackApplications() {
   const [applications, setApplications] = useState([]);
@@ -89,8 +89,9 @@ export default function TrackApplications() {
                     <div className="tracking-details">
                       <div><span>Study level</span><strong>{item.studyLevel || 'Not recorded'}</strong></div>
                       <div><span>CGPA</span><strong>{item.cgpa || 'Not recorded'}</strong></div>
-                      <div><span>Phone</span><strong>{maskPhone(item.phone)}</strong></div>
-                      <div><span>CNIC</span><strong>{maskCnic(item.cnic)}</strong></div>
+                      <div><span>Phone</span><strong>{item.phone}</strong></div>
+                      <div><span>CNIC</span><strong>{item.cnic}</strong></div>
+                      {item.documentName && <div className="detail-wide"><span>Supporting document</span><a href={documentURL(item.appId)}>{item.documentName}</a></div>}
                       <div className="detail-wide"><span>Student statement</span><strong>{item.statement || 'No statement recorded.'}</strong></div>
                     </div>
                   )}

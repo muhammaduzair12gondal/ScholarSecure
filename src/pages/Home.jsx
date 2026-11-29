@@ -11,7 +11,8 @@ export default function Home() {
         <nav className="site-nav" aria-label="Primary navigation">
           <a href="#how-it-works">How it works</a>
           <a href="#security">Security</a>
-          <Link to="/login" className="nav-login">Student login</Link>
+          <Link to="/assessment">Exposure assessment</Link>
+          <Link to="/login" className="nav-login">Sign in</Link>
         </nav>
       </header>
 
@@ -65,7 +66,7 @@ export default function Home() {
             <span className="feature-number">01</span>
             <Search size={22} />
             <h3>Find relevant opportunities</h3>
-            <p>Search and filter scholarships by category, level and deadline without exposing private information.</p>
+            <p>Search the scholarship list by name or category.</p>
           </article>
           <article>
             <span className="feature-number">02</span>
@@ -76,8 +77,8 @@ export default function Home() {
           <article>
             <span className="feature-number">03</span>
             <CheckCircle2 size={22} />
-            <h3>Track every stage</h3>
-            <p>Follow submission, review and verification status from one student-focused dashboard.</p>
+            <h3>Track applications</h3>
+            <p>View submission, review and verification status in your application history.</p>
           </article>
         </section>
 
@@ -88,8 +89,8 @@ export default function Home() {
           </div>
           <div className="security-points">
             <p><strong>Least data collection.</strong> Student screens ask only for information needed for the scholarship workflow.</p>
-            <p><strong>Clear role boundaries.</strong> Administrative controls are not exposed inside the student interface.</p>
-            <p><strong>Secure development path.</strong> Backend authorization, hashing, logging and upload validation will be enforced as the project evolves.</p>
+            <p><strong>Clear role boundaries.</strong> The backend checks your role and limits students to their own records.</p>
+            <p><strong>Session and document controls.</strong> ScholarSecure uses bcrypt, revocable sessions, and file checks for supporting evidence.</p>
           </div>
         </section>
       </main>

@@ -50,6 +50,10 @@ const applicationSchema = new mongoose.Schema(
       default: 'Submitted',
       enum: ['Submitted', 'Pending review', 'Under review', 'Approved', 'Rejected'],
     },
+    document: {
+      name: String,
+      data: { type: Buffer, select: false },
+    },
     documentStatus: {
       type: String,
       default: 'Awaiting verification',
@@ -73,6 +77,8 @@ const applicationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+applicationSchema.index({ studentId: 1, createdAt: -1 });
 
 const Application = mongoose.model('Application', applicationSchema);
 export default Application;

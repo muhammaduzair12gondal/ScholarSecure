@@ -1,14 +1,15 @@
 import { CheckCircle2, FileCheck2, Search, ShieldCheck, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import Topbar from '../components/Topbar';
-import { fetchApplications, getStoredUser, updateApplicationStatusAPI } from '../api';
+import { documentURL, fetchApplications, getCurrentUser, reviewDocumentAPI, updateApplicationStatusAPI } from '../api';
 
 export default function OfficerDashboard() {
-  const user = getStoredUser();
+  const user = getCurrentUser();
   const [applications, setApplications] = useState([]);
   const [query, setQuery] = useState('');
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
+  const [busyApp, setBusyApp] = useState(null);
 
   useEffect(() => {
     async function load() {
@@ -28,16 +29,17 @@ export default function OfficerDashboard() {
     `${item.appId} ${item.studentName} ${item.scholarship} ${item.status}`.toLowerCase().includes(query.toLowerCase())
   ), [applications, query]);
 
-  async function decide(appId, status) {
+  async function review(appId, update, value) {
+    setBusyApp(appId);
+    setMessage('');
     try {
-      const result = await updateApplicationStatusAPI(appId, status);
+      const result = await update(appId, value);
       setMessage(result.message);
-      // Update local state to reflect the change immediately
-      setApplications((prev) =>
-        prev.map((item) => item.appId === appId ? { ...item, status } : item)
-      );
-    } catch (err) {
-      setMessage(err.message || 'Failed to update status.');
+      setApplications((current) => current.map((item) => item.appId === appId ? result.application : item));
+    } catch (error) {
+      setMessage(error.message || 'Failed to update the application.');
+    } finally {
+      setBusyApp(null);
     }
   }
 
@@ -49,28 +51,29 @@ export default function OfficerDashboard() {
           <div>
             <span className="eyebrow">Scholarship officer dashboard</span>
             <h1>Welcome, {user?.name}</h1>
-            <p>Review assigned applications, verify evidence and record decisions.</p>
+            <p>Review applications, verify evidence and record decisions.</p>
           </div>
           <div className="secure-status"><ShieldCheck size={18} /> Officer role active</div>
         </section>
 
         <section className="metric-grid">
-          <article><span>Assigned applications</span><strong>{applications.length}</strong><small>From database</small></article>
+          <article><span>Applications</span><strong>{applications.length}</strong><small>From database</small></article>
           <article><span>Awaiting decision</span><strong>{applications.filter((a) => !['Approved', 'Rejected'].includes(a.status)).length}</strong><small>Needs review</small></article>
           <article><span>Completed decisions</span><strong>{applications.filter((a) => ['Approved', 'Rejected'].includes(a.status)).length}</strong><small>Saved in database</small></article>
         </section>
 
         <section>
           <div className="section-heading row-heading">
-            <div><span className="eyebrow">Officer functions</span><h2>Assigned applications</h2></div>
+            <div><span className="eyebrow">Officer functions</span><h2>Applications</h2></div>
           </div>
           <div className="filters-card">
             <div className="search-box"><Search size={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search student, scholarship or status" /></div>
           </div>
 
           {loading && <div className="notice-box">Loading applications from server…</div>}
-          {message && <div className="notice-box">{message}</div>}
+          {message && <div className="notice-box" role="status">{message}</div>}
 
+          {!loading && !filtered.length && <p>No matching applications.</p>}
           <div className="scholarship-list">
             {filtered.map((item) => (
               <article className="scholarship-card" key={item.appId}>
@@ -85,10 +88,17 @@ export default function OfficerDashboard() {
                     <span>Phone: {item.phone}</span>
                     <span>CNIC: {item.cnic}</span>
                   </div>
+                  <p>{item.studyLevel} · CGPA {item.cgpa}</p>
+                  <p>{item.statement}</p>
+                  {item.documentName && <div className="modal-details">
+                    <a href={documentURL(item.appId)}>Download {item.documentName}</a>
+                    <button className="button" disabled={busyApp !== null} onClick={() => review(item.appId, reviewDocumentAPI, 'Verified')}>Verify document</button>
+                    <button className="button" disabled={busyApp !== null} onClick={() => review(item.appId, reviewDocumentAPI, 'Document rejected')}>Reject document</button>
+                  </div>}
                   <div className="notice-box"><strong>Internal note:</strong> {item.internalNote}</div>
                   <div className="modal-details">
-                    <button className="button button-primary" onClick={() => decide(item.appId, 'Approved')}><CheckCircle2 size={16} /> Approve</button>
-                    <button className="button" onClick={() => decide(item.appId, 'Rejected')}><XCircle size={16} /> Reject</button>
+                    <button className="button button-primary" disabled={busyApp !== null} onClick={() => review(item.appId, updateApplicationStatusAPI, 'Approved')}><CheckCircle2 size={16} /> Approve</button>
+                    <button className="button" disabled={busyApp !== null} onClick={() => review(item.appId, updateApplicationStatusAPI, 'Rejected')}><XCircle size={16} /> Reject</button>
                   </div>
                 </div>
               </article>

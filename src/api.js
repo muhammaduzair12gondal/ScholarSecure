@@ -1,118 +1,85 @@
-/**
- * Central API helper – all frontend-to-backend communication goes through here.
- * Automatically attaches the JWT token from sessionStorage to every request.
- */
+let currentUser = null;
 
-const API_BASE = 'http://localhost:5000/api';
-
-function getToken() {
-  return sessionStorage.getItem('scholarsecure_token');
+export function clearLegacyStorage() {
+  for (const storage of [window.sessionStorage, window.localStorage]) {
+    for (const key of ['scholarsecure_token', 'scholarsecure_current_user', 'scholarsecure_session', 'scholarsecure_demo_applications']) {
+      storage.removeItem(key);
+    }
+  }
 }
 
-function setToken(token) {
-  sessionStorage.setItem('scholarsecure_token', token);
-}
-
-function clearToken() {
-  sessionStorage.removeItem('scholarsecure_token');
-}
-
-async function request(endpoint, options = {}) {
-  const url = `${API_BASE}${endpoint}`;
-  const token = getToken();
-
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
-  };
-
-  const response = await fetch(url, {
-    ...options,
-    headers,
+async function request(endpoint, { method = 'GET', body, redirectOnUnauthorized = true } = {}) {
+  const response = await fetch(`/api${endpoint}`, {
+    method,
+    headers: method === 'GET' ? undefined : { 'Content-Type': 'application/json' },
+    body: method === 'GET' ? undefined : JSON.stringify(body || {}),
   });
 
-  const data = await response.json();
+  if (response.status === 204) return;
+  const data = await response.json().catch(() => null);
 
-  if (!response.ok) {
-    const error = new Error(data.message || 'Request failed');
+  if (!response.ok || !data) {
+    if (response.status === 401 && redirectOnUnauthorized) {
+      currentUser = null;
+      window.location.replace('/login?session_expired=1');
+    }
+    const error = new Error(data?.message || 'The server did not return a valid response.');
     error.status = response.status;
     throw error;
   }
-
   return data;
 }
 
-// ---------- Auth endpoints ----------
-
 export async function loginAPI(email, password) {
   const data = await request('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password }),
+    method: 'POST', body: { email, password }, redirectOnUnauthorized: false,
   });
-  // Store the JWT
-  setToken(data.token);
-  // Store user info for quick access
-  sessionStorage.setItem('scholarsecure_current_user', JSON.stringify(data.user));
-  return data.user;
+  currentUser = data.user;
+  return currentUser;
 }
 
 export async function fetchCurrentUser() {
   try {
-    const data = await request('/auth/me');
-    return data;
-  } catch {
-    return null;
+    currentUser = await request('/auth/me', { redirectOnUnauthorized: false });
+  } catch (error) {
+    if (error.status !== 401) throw error;
+    currentUser = null;
   }
+  return currentUser;
 }
 
-export function logoutAPI() {
-  clearToken();
-  sessionStorage.removeItem('scholarsecure_current_user');
-}
-
-export function getStoredUser() {
+export async function logoutAPI() {
   try {
-    const raw = sessionStorage.getItem('scholarsecure_current_user');
-    if (!raw) return null;
-    // Also check that a token exists
-    if (!getToken()) return null;
-    return JSON.parse(raw);
-  } catch {
-    return null;
+    await request('/auth/logout', { method: 'POST', redirectOnUnauthorized: false });
+  } catch (error) {
+    if (error.status !== 401) throw error;
   }
+  currentUser = null;
+  clearLegacyStorage();
 }
 
-// ---------- Application endpoints ----------
+export function getCurrentUser() {
+  return currentUser;
+}
 
-export async function fetchApplications() {
+export function fetchApplications() {
   return request('/applications');
 }
 
-export async function createApplicationAPI(formData) {
-  return request('/applications', {
-    method: 'POST',
-    body: JSON.stringify(formData),
-  });
+export function createApplicationAPI(formData) {
+  return request('/applications', { method: 'POST', body: formData });
 }
 
-export async function updateApplicationStatusAPI(appId, status) {
-  return request(`/applications/${appId}/status`, {
-    method: 'PATCH',
-    body: JSON.stringify({ status }),
-  });
+export function updateApplicationStatusAPI(appId, status) {
+  return request(`/applications/${encodeURIComponent(appId)}/status`, { method: 'PATCH', body: { status } });
 }
 
-// ---------- Utility functions (unchanged from original) ----------
-
-export function maskPhone(phone) {
-  if (!phone || phone === 'Not provided') return phone || '';
-  return `${phone.slice(0, 4)}-***-${phone.slice(-4)}`;
+export function reviewDocumentAPI(appId, documentStatus) {
+  return request(`/applications/${encodeURIComponent(appId)}/document`, { method: 'PATCH', body: { documentStatus } });
 }
 
-export function maskCnic(cnic) {
-  if (!cnic || cnic === 'Not provided') return cnic || '';
-  return `${cnic.slice(0, 5)}-*******`;
+export function documentURL(appId) {
+  return `/api/applications/${encodeURIComponent(appId)}/document`;
 }
 
 export const SCHOLARSHIP_OPTIONS = [

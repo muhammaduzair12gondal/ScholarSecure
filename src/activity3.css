@@ -73,3 +73,10 @@
   .tracking-details { grid-template-columns:1fr 1fr; }
   .tracking-details > div { border-right:0; border-bottom:1px solid #e2ddd3; }
 }
+
+.assessment-panel { display: grid; gap: 12px; }
+.assessment-scroll { overflow-x: auto; }
+.assessment-table { width: 100%; border-collapse: collapse; text-align: left; }
+.assessment-table caption { padding: 12px; text-align: left; font-weight: 700; }
+.assessment-table th, .assessment-table td { padding: 12px; border-bottom: 1px solid #d8e2eb; vertical-align: top; }
+.assessment-table th small { display: block; margin-top: 4px; font-weight: 400; }
