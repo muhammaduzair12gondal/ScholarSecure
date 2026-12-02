@@ -69,7 +69,7 @@ After adding or changing variables, redeploy the project. The API health endpoin
 
 ### Create demo accounts in Atlas
 
-The seed script is idempotent. For a remote database, run it intentionally from a trusted local terminal after setting the same `MONGODB_URI` in `server/.env` and setting `CONFIRM_REMOTE_SEED=1` for that command. Do not commit `.env` or paste database credentials into source control. The script creates the student and officer demo users and sample applications; it does not run automatically during deployment.
+The seed script is idempotent. For a remote database, run it intentionally from a trusted local terminal after setting the same `MONGODB_URI` in `server/.env` and setting `CONFIRM_REMOTE_SEED=1` for that command. Do not commit `.env` or paste database credentials into source control. The script creates the demo student/officer accounts and sample applications; it does not run automatically during deployment.
 
 Demo credentials:
 
