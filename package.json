@@ -31,7 +31,5 @@
     "playwright": "^1.65.1",
     "vite": "^8.4.0"
   },
-  "engines": {
-    "node": "22.x"
-  }
+  "engines": { "node": "22.x" }
 }
