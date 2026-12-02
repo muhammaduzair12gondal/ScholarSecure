@@ -1,17 +1,10 @@
-import 'dotenv/config';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+dotenv.config({ path: new URL('./.env', import.meta.url) });
 import express from 'express';
-import mongoose from 'mongoose';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import authRoutes from './routes/auth.js';
 import applicationRoutes from './routes/applications.js';
-import Application from './models/Application.js';
-import Counter from './models/Counter.js';
-import Session from './models/Session.js';
-import User from './models/User.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
