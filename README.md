@@ -53,3 +53,25 @@ npm run build
 The test suites add synthetic records. Use a dedicated local database. Set `SCHOLARSECURE_TEST_URL` and `SCHOLARSECURE_BROWSER_URL` to override the default local ports. Set `SCHOLARSECURE_EVIDENCE` to write browser screenshots to a different directory.
 
 The [final activity report](submission/FINAL_ACTIVITY_8.md) and [submission index](submission/README.md) contain the final results, evidence and updated Activities 1–7. The [security specification](SECURITY_AUTH_SPECIFICATION.md) documents authentication and failure behavior.
+
+
+## Vercel deployment (frontend + API)
+
+The Vercel deployment serves the Vite frontend and the Express API from the same origin. API requests under `/api/*` are handled by `api/[...path].js`; the Express application is exported from `server/app.js`, and `server/database.js` reuses the MongoDB connection within a warm serverless instance.
+
+Configure these variables in **Vercel → Project → Settings → Environment Variables** for Production and Preview:
+
+- `MONGODB_URI`: MongoDB Atlas connection string (use the Atlas database user, not a local `127.0.0.1` URI).
+- `JWT_SECRET`: a cryptographically random secret of at least 32 bytes.
+- `JWT_TTL_SECONDS`: `7200`.
+
+After adding or changing variables, redeploy the project. The API health endpoint is `/api/health` and returns `200` only when the database connection is ready.
+
+### Create demo accounts in Atlas
+
+The seed script is idempotent. For a remote database, run it intentionally from a trusted local terminal after setting the same `MONGODB_URI` in `server/.env` and setting `CONFIRM_REMOTE_SEED=1` for that command. Do not commit `.env` or paste database credentials into source control. The script creates the student and officer demo users and sample applications; it does not run automatically during deployment.
+
+Demo credentials:
+
+- Student: `student@scholarsecure.demo` / `Student123!`
+- Scholarship Officer: `officer@scholarsecure.demo` / `Officer123!`
