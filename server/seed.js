@@ -4,7 +4,8 @@
  *
  * Run once: node seed.js
  */
-import 'dotenv/config';
+import dotenv from 'dotenv';
+dotenv.config({ path: new URL('./.env', import.meta.url) });
 import mongoose from 'mongoose';
 import User from './models/User.js';
 import Application from './models/Application.js';
@@ -12,8 +13,9 @@ import Application from './models/Application.js';
 async function seed() {
   try {
     const uri = process.env.MONGODB_URI || '';
-    if (!/^mongodb:\/\/(?:127\.0\.0\.1|localhost)(?=[:/])/.test(uri)) {
-      throw new Error('Demo data can only be seeded into a local MongoDB instance.');
+    const isLocal = /^mongodb:\/\/(?:127\.0\.0\.1|localhost)(?=[:/])/.test(uri);
+    if (!isLocal && process.env.CONFIRM_REMOTE_SEED !== '1') {
+      throw new Error('Remote seeding is disabled. Set CONFIRM_REMOTE_SEED=1 only when you intentionally want to create demo records in the configured database.');
     }
     await mongoose.connect(uri);
     await Promise.all([User.init(), Application.init()]);
