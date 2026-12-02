@@ -7,6 +7,9 @@ import applicationRoutes from './routes/applications.js';
 
 const app = express();
 app.disable('x-powered-by');
+// Vercel runs the function behind one trusted proxy. This lets rate-limit
+// identify the client IP from X-Forwarded-For without trusting arbitrary hops.
+app.set('trust proxy', 1);
 app.use(helmet());
 app.use('/api', (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
