@@ -1,36 +1,51 @@
 import jwt from 'jsonwebtoken';
+import Session from '../models/Session.js';
+import User from '../models/User.js';
 
-/**
- * Middleware: Verify JWT and attach decoded user to req.user.
- * Rejects requests with missing, invalid, or expired tokens.
- */
-export function authenticate(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ message: 'Access denied. No token provided.' });
+export const SESSION_COOKIE = 'scholarsecure_session';
+export function cookieOptions() {
+  return { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/api' };
+}
+
+export function profile(user) {
+  return { id: user.id, name: user.name, email: user.email, role: user.role, roleLabel: user.roleLabel };
+}
+
+export async function authenticate(req, res, next) {
+  const cookie = req.headers.cookie?.split(';').map((item) => item.trim())
+    .find((item) => item.startsWith(`${SESSION_COOKIE}=`));
+  const token = cookie?.slice(SESSION_COOKIE.length + 1);
+  const reject = () => res.status(401).json({ message: 'Please sign in to continue.' });
+  if (!token) return reject();
+
+  let claims;
+  try {
+    claims = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ['HS256'], issuer: 'scholarsecure', audience: 'scholarsecure-web',
+    });
+  } catch {
+    return reject();
   }
 
-  const token = authHeader.split(' ')[1];
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded; // { id, name, email, role, roleLabel }
+    const session = await Session.findOne({
+      _id: claims.jti, userId: claims.sub, expiresAt: { $gt: new Date() },
+    });
+    if (!session) return reject();
+    const user = await User.findById(session.userId).select('name email role roleLabel');
+    if (!user || !['student', 'officer'].includes(user.role)) return reject();
+
+    req.user = profile(user);
+    req.sessionId = session.id;
     next();
-  } catch (err) {
-    // Do not expose internal error details to the client
-    if (err.name === 'TokenExpiredError') {
-      return res.status(401).json({ message: 'Token has expired. Please sign in again.' });
-    }
-    return res.status(401).json({ message: 'Invalid token.' });
+  } catch (error) {
+    next(error);
   }
 }
 
-/**
- * Middleware factory: Restrict access to specific roles.
- * @param  {...string} roles – allowed role names (e.g. 'student', 'officer')
- */
 export function authorize(...roles) {
   return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
+    if (!roles.includes(req.user?.role)) {
       return res.status(403).json({ message: 'Access denied. Insufficient permissions.' });
     }
     next();

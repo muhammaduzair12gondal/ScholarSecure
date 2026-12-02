@@ -1,92 +1,65 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
+import rateLimit from 'express-rate-limit';
 import { body, validationResult } from 'express-validator';
 import User from '../models/User.js';
-import { authenticate } from '../middleware/auth.js';
+import Session from '../models/Session.js';
+import { authenticate, cookieOptions, profile, SESSION_COOKIE } from '../middleware/auth.js';
 
 const router = Router();
-
-// ---------- Input validation rules ----------
+const loginLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many sign-in attempts. Please try again later.' },
+});
 const loginValidation = [
-  body('email')
-    .isEmail()
-    .withMessage('A valid email address is required.')
-    .normalizeEmail()
-    .isLength({ max: 200 })
-    .withMessage('Email must be at most 200 characters.'),
-  body('password')
-    .isString()
-    .isLength({ min: 1, max: 128 })
-    .withMessage('Password is required and must be at most 128 characters.'),
+  body('email').isString().bail().trim().toLowerCase().isLength({ max: 200 }).isEmail()
+    .withMessage('Enter a valid email address of at most 200 characters.'),
+  body('password').isString().bail()
+    .custom((value) => Buffer.byteLength(value) >= 1 && Buffer.byteLength(value) <= 72)
+    .withMessage('Password must be between 1 and 72 bytes.'),
 ];
 
-// ---------- POST /api/auth/login ----------
-router.post('/login', loginValidation, async (req, res) => {
-  // Validate input
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return res.status(400).json({ message: errors.array()[0].msg });
+router.post('/login', loginLimit, loginValidation, async (req, res, next) => {
+  if (!validationResult(req).isEmpty()) {
+    return res.status(400).json({ message: 'Enter a valid email and password.' });
   }
 
   try {
     const { email, password } = req.body;
-
-    // Find user by email — use parameterized Mongoose query (prevents NoSQL injection)
-    const user = await User.findOne({ email });
-    if (!user) {
-      // Generic message to prevent user enumeration
+    const user = await User.findOne({ email }).select('+password');
+    if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid email or password.' });
     }
 
-    // Compare hashed password
-    const isMatch = await user.comparePassword(password);
-    if (!isMatch) {
-      return res.status(401).json({ message: 'Invalid email or password.' });
-    }
-
-    // Generate signed JWT
-    const payload = {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      roleLabel: user.roleLabel,
-    };
-
-    const token = jwt.sign(payload, process.env.JWT_SECRET, {
-      expiresIn: process.env.JWT_EXPIRES_IN || '2h',
+    const sessionId = randomUUID();
+    const token = jwt.sign({}, process.env.JWT_SECRET, {
+      algorithm: 'HS256', subject: user.id, jwtid: sessionId,
+      issuer: 'scholarsecure', audience: 'scholarsecure-web',
+      expiresIn: Number(process.env.JWT_TTL_SECONDS || 7200),
     });
-
-    res.json({
-      message: 'Login successful.',
-      token,
-      user: payload,
-    });
-  } catch (err) {
-    console.error('Login error:', err.message);
-    // Never expose internal error details to the client
-    res.status(500).json({ message: 'An internal error occurred. Please try again.' });
+    const expires = new Date(jwt.decode(token).exp * 1000);
+    await Session.create({ _id: sessionId, userId: user.id, expiresAt: expires });
+    res.cookie(SESSION_COOKIE, token, { ...cookieOptions(), expires });
+    res.json({ user: profile(user) });
+  } catch (error) {
+    next(error);
   }
 });
 
-// ---------- GET /api/auth/me ----------
-// Returns the current user profile from a valid JWT (used on frontend reload)
-router.get('/me', authenticate, async (req, res) => {
+router.get('/me', authenticate, (req, res) => res.json(req.user));
+
+router.post('/logout', authenticate, async (req, res, next) => {
   try {
-    const user = await User.findById(req.user.id).select('-password');
-    if (!user) {
-      return res.status(404).json({ message: 'User not found.' });
-    }
-    res.json({
-      id: user._id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      roleLabel: user.roleLabel,
-    });
-  } catch (err) {
-    console.error('Auth/me error:', err.message);
-    res.status(500).json({ message: 'An internal error occurred.' });
+    await Session.deleteOne({ _id: req.sessionId });
+    res.clearCookie(SESSION_COOKIE, cookieOptions());
+    res.status(204).end();
+  } catch (error) {
+    next(error);
   }
 });
 

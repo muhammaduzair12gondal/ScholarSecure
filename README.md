@@ -1,111 +1,77 @@
 # ScholarSecure
 
-Secure Scholarship Application, Tracking & Document Verification System — frontend prototype for Secure Software Development.
+ScholarSecure is a React, Express and MongoDB application for scholarship submission, tracking, document verification and officer decisions.
 
-## Group
-
-- Muhammad Uzair — 23F-3032
-- Ikram Ali — 23F-3064
-
-## Activity 2 roles
-
-- Student
-- Scholarship Officer
-
-## Demo accounts
-
-- Student: `student@scholarsecure.demo` / `Student123!`
-- Scholarship Officer: `officer@scholarsecure.demo` / `Officer123!`
-
-## Role-based functionality
-
-### Student
-
-1. Search scholarships.
-2. View only their own application and verification status.
-3. See masked phone/CNIC information.
-4. Attempting the officer-only approval action returns `Access Denied`.
-
-### Scholarship Officer
-
-1. Search assigned applications.
-2. View full demo contact/CNIC information and internal review notes.
-3. Approve or reject applications.
-4. Decisions are persisted in browser localStorage for the prototype.
-
-## Security-aware frontend choices
-
-- Login identifies the role from the demo account rather than letting the user select a role.
-- Protected routes prevent Student and Officer accounts from opening the other role's dashboard.
-- The approval/rejection mutation performs its own role check and is not protected only by hiding buttons.
-- Student data is limited and masked; internal notes are omitted from the Student dashboard.
-- Logout clears the current session and returns to the login page.
+Muhammad Uzair (23F-3032) was assigned application submission. Ikram Ali (23F-3064) was assigned application tracking and officer decisions.
 
 ## Run locally
 
-```bash
-npm install
-npm run dev
-```
-
-## Build for production
+Use Node.js 22.12 or later, npm and a locally running MongoDB. To start an isolated MongoDB with Docker:
 
 ```bash
-npm run build
-npm run preview
+docker run -d --rm --name scholarsecure-mongo -p 127.0.0.1:27017:27017 mongo:8
 ```
 
-## Deploy to Vercel
+From the project root:
 
-- Framework preset: Vite
-- Build command: `npm run build`
-- Output directory: `dist`
-
-`vercel.json` rewrites client-side routes through `index.html` so `/dashboard` and `/officer` can be opened directly.
-
-## Activity 6: Backend & Database Integration
-
-As part of **Development Activity 6 (Secure Software Development)**, ScholarSecure has transitioned from a frontend prototype into a full-stack, secure web application powered by an Express.js backend and MongoDB database.
-
-### Group Members & Modules
-- **Muhammad Uzair (23F-3032) — Member 1:** Scholarship Application Submission Module (`POST /api/applications`, server-side validation, sequential ID generation, database storage).
-- **Ikram Ali (23F-3064) — Member 2:** Application Tracking & Officer Decision Management Module (`GET /api/applications` with role-based filtering, `PATCH /api/applications/:appId/status` with officer authorization).
-
-### Security Architecture
-1. **Password Hashing:** Passwords hashed with `bcrypt` (12 salt rounds) via pre-save hooks. No plaintext credentials stored.
-2. **JWT Authentication:** Cryptographically signed JSON Web Tokens (`HS256`) issued upon valid credential verification.
-3. **Role-Based Access Control (RBAC):** Backend enforces strict role restrictions:
-   - Students can only submit applications and view their own submitted records.
-   - Officers can view the entire queue and record decisions (`Approve`/`Reject`).
-   - Unauthorized attempts return `401 Unauthorized` or `403 Forbidden`.
-4. **Input Validation & Sanitization:** Enforced server-side with `express-validator` and HTML-tag stripping.
-5. **Rate Limiting & Headers:** Protected by `express-rate-limit` and `helmet`.
-
-### How to Run Locally
-
-#### 1. Backend Server
 ```bash
-cd server
-npm install
-npm run seed       # Seed initial users (with bcrypt hashes) and sample applications
-npm start          # Starts server on http://localhost:5000
+npm ci
+npm ci --prefix server
+export MONGODB_URI=mongodb://127.0.0.1:27017/scholarsecure_demo
+export JWT_SECRET="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+npm run server:seed
+npm run server
 ```
 
-#### 2. Frontend Client
-```bash
-# In the project root
-npm install
-npm run dev        # Starts Vite dev server on http://localhost:5173
-```
+Set the environment explicitly as shown when running from a checkout with an older `server/.env`. You can also set these values in `server/.env` using `server/.env.example`. The setup script inserts sample records and accounts without clearing the database. Run it against a local demo database before first startup.
 
-#### 3. Run Backend Verification Test Suite
+In a second terminal, run `npm run dev` and open **http://localhost:5173**. The browser calls same-origin `/api` paths that Vite proxies to Express on port 5000. Set `SCHOLARSECURE_API_TARGET` before starting Vite if you changed the backend port.
+
+To run a built copy, execute `npm run build` and start Express with `SERVE_FRONTEND=1 npm run server` in the configured server terminal. Open **http://127.0.0.1:5000**. A shared-host deployment needs the UI and its API on the same HTTPS origin. Production mode sets the session cookie's Secure flag. Keep the demo accounts and seed routine in a local demo database.
+
+## Demo accounts
+
+| Role | Email | Password |
+|---|---|---|
+| Student | `student@scholarsecure.demo` | `Student123!` |
+| Second student | `areeba@scholarsecure.demo` | `Student123!` |
+| Officer | `officer@scholarsecure.demo` | `Officer123!` |
+
+Students can use **Dashboard**, **Apply** and **Track**. Officers use **Review queue**. The public landing page links to **Exposure assessment** at `/assessment`.
+
+## Repeat verification
+
+With the seeded server and frontend running:
+
 ```bash
 npm run test:backend
-# or
-bash server/test_api.sh
+npx playwright install chromium
+npm run test:browser
+npm run build
 ```
 
-### Database Backup & Restore
-- Seed script: `server/seed.js`
-- JSON backups: `server/db_backup/users.json` and `server/db_backup/applications.json`
-- Restore script: `node server/restore_db.js` (or `npm run restore` in `server/`)
+The test suites add synthetic records. Use a dedicated local database. Set `SCHOLARSECURE_TEST_URL` and `SCHOLARSECURE_BROWSER_URL` to override the default local ports. Set `SCHOLARSECURE_EVIDENCE` to write browser screenshots to a different directory.
+
+The [final activity report](submission/FINAL_ACTIVITY_8.md) and [submission index](submission/README.md) contain the final results, evidence and updated Activities 1–7. The [security specification](SECURITY_AUTH_SPECIFICATION.md) documents authentication and failure behavior.
+
+
+## Vercel deployment (frontend + API)
+
+The Vercel deployment serves the Vite frontend and the Express API from the same origin. API requests under `/api/*` are handled by `api/[...path].js`; the Express application is exported from `server/app.js`, and `server/database.js` reuses the MongoDB connection within a warm serverless instance.
+
+Configure these variables in **Vercel → Project → Settings → Environment Variables** for Production and Preview:
+
+- `MONGODB_URI`: MongoDB Atlas connection string (use the Atlas database user, not a local `127.0.0.1` URI).
+- `JWT_SECRET`: a cryptographically random secret of at least 32 bytes.
+- `JWT_TTL_SECONDS`: `7200`.
+
+After adding or changing variables, redeploy the project. The API health endpoint is `/api/health` and returns `200` only when the database connection is ready.
+
+### Create demo accounts in Atlas
+
+The seed script is idempotent. For a remote database, run it intentionally from a trusted local terminal after setting the same `MONGODB_URI` in `server/.env` and setting `CONFIRM_REMOTE_SEED=1` for that command. Do not commit `.env` or paste database credentials into source control. The script creates the demo student/officer accounts and sample applications; it does not run automatically during deployment.
+
+Demo credentials:
+
+- Student: `student@scholarsecure.demo` / `Student123!`
+- Scholarship Officer: `officer@scholarsecure.demo` / `Officer123!`

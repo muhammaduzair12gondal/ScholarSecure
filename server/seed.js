@@ -4,38 +4,43 @@
  *
  * Run once: node seed.js
  */
-import 'dotenv/config';
+import dotenv from 'dotenv';
+dotenv.config({ path: new URL('./.env', import.meta.url) });
 import mongoose from 'mongoose';
 import User from './models/User.js';
 import Application from './models/Application.js';
 
 async function seed() {
   try {
-    await mongoose.connect(process.env.MONGODB_URI);
-    console.log('Connected to MongoDB for seeding…');
+    const uri = process.env.MONGODB_URI || '';
+    const isLocal = /^mongodb:\/\/(?:127\.0\.0\.1|localhost)(?=[:/])/.test(uri);
+    if (!isLocal && process.env.CONFIRM_REMOTE_SEED !== '1') {
+      throw new Error('Remote seeding is disabled. Set CONFIRM_REMOTE_SEED=1 only when you intentionally want to create demo records in the configured database.');
+    }
+    await mongoose.connect(uri);
+    await Promise.all([User.init(), Application.init()]);
 
-    // ---- Clear existing data ----
-    await User.deleteMany({});
-    await Application.deleteMany({});
-
-    // ---- Create users (passwords will be hashed by the pre-save hook) ----
-    const student = await User.create({
-      name: 'Muhammad Uzair',
-      email: 'student@scholarsecure.demo',
-      password: 'Student123!',
-      role: 'student',
-      roleLabel: 'Student',
+    const ensureUser = async (details) => {
+      const existing = await User.findOne({ email: details.email });
+      if (existing && existing.role !== details.role) throw new Error('An existing demo account has a different role.');
+      return existing || User.create(details);
+    };
+    const student = await ensureUser({
+      name: 'Muhammad Uzair', email: 'student@scholarsecure.demo',
+      password: 'Student123!', role: 'student', roleLabel: 'Student',
     });
-
-    const officer = await User.create({
-      name: 'Sara Ahmed',
-      email: 'officer@scholarsecure.demo',
-      password: 'Officer123!',
-      role: 'officer',
-      roleLabel: 'Scholarship Officer',
+    const secondStudent = await ensureUser({
+      name: 'Areeba Khan', email: 'areeba@scholarsecure.demo',
+      password: 'Student123!', role: 'student', roleLabel: 'Student',
     });
-
-    console.log(`✅  Created users: ${student.name} (student), ${officer.name} (officer)`);
+    const thirdStudent = await ensureUser({
+      name: 'Hamza Ali', email: 'hamza@scholarsecure.demo',
+      password: 'Student123!', role: 'student', roleLabel: 'Student',
+    });
+    await ensureUser({
+      name: 'Sara Ahmed', email: 'officer@scholarsecure.demo',
+      password: 'Officer123!', role: 'officer', roleLabel: 'Scholarship Officer',
+    });
 
     // ---- Create seed applications ----
     const seedApps = [
@@ -55,7 +60,7 @@ async function seed() {
       },
       {
         appId: 'APP-1002',
-        studentId: student._id,
+        studentId: secondStudent._id,
         studentName: 'Areeba Khan',
         scholarship: 'Punjab Educational Endowment Fund',
         status: 'Pending review',
@@ -69,7 +74,7 @@ async function seed() {
       },
       {
         appId: 'APP-1003',
-        studentId: student._id,
+        studentId: thirdStudent._id,
         studentName: 'Hamza Ali',
         scholarship: 'Digital Skills Access Scholarship',
         status: 'Pending review',
@@ -83,8 +88,17 @@ async function seed() {
       },
     ];
 
-    await Application.insertMany(seedApps);
-    console.log(`✅  Seeded ${seedApps.length} applications`);
+    // Earlier demo seeds associated all three sample records with the primary student.
+    for (const application of seedApps.slice(1)) {
+      await Application.updateOne(
+        { appId: application.appId, studentId: student.id, studentName: application.studentName, statement: application.statement },
+        { studentId: application.studentId },
+      );
+    }
+    for (const application of seedApps) {
+      await Application.updateOne({ appId: application.appId }, { $setOnInsert: { ...application, createdAt: new Date(), updatedAt: new Date() } }, { upsert: true, timestamps: false });
+    }
+    console.log(`Demo records available: ${seedApps.length}`);
 
     console.log('\n🎉  Database seeded successfully!');
     console.log('   Student login → student@scholarsecure.demo / Student123!');

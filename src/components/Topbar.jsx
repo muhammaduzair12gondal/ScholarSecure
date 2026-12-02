@@ -1,15 +1,26 @@
+import { useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import Brand from './Brand';
-import { logoutAPI, getStoredUser } from '../api';
+import { logoutAPI, getCurrentUser } from '../api';
 
 export default function Topbar() {
   const navigate = useNavigate();
-  const user = getStoredUser();
+  const user = getCurrentUser();
 
-  function logout() {
-    logoutAPI();
-    navigate('/login', { replace: true });
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+
+  async function logout() {
+    setSigningOut(true);
+    setLogoutError('');
+    try {
+      await logoutAPI();
+      navigate('/login', { replace: true });
+    } catch {
+      setLogoutError('Sign-out failed. Try again.');
+      setSigningOut(false);
+    }
   }
 
   const initials = user?.name?.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase() || 'SS';
@@ -41,7 +52,8 @@ export default function Topbar() {
             <span>{user?.roleLabel || 'Signed in'}</span>
           </div>
         </div>
-        <button className="icon-button" onClick={logout} aria-label="Log out" title="Log out">
+        {logoutError && <span role="alert">{logoutError}</span>}
+        <button className="icon-button" disabled={signingOut} onClick={logout} aria-label="Log out" title="Log out">
           <LogOut size={18} />
         </button>
       </div>

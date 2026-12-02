@@ -5,7 +5,7 @@ export default function Footer() {
         <strong>ScholarSecure</strong>
         <span>Secure scholarship application, tracking and verification.</span>
       </div>
-      <span className="footer-note">Semester prototype · Student-focused interface</span>
+      <span className="footer-note">Secure Software Development project</span>
     </footer>
   );
 }

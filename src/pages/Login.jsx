@@ -1,30 +1,39 @@
 import { ArrowLeft, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import Brand from '../components/Brand';
 import { loginAPI } from '../api';
 
-const DEMO_USERS = [
-  { roleLabel: 'Student', email: 'student@scholarsecure.demo', accessCode: 'Student123!' },
-  { roleLabel: 'Scholarship Officer', email: 'officer@scholarsecure.demo', accessCode: 'Officer123!' },
-];
-
 export default function Login() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('student@scholarsecure.demo');
-  const [password, setPassword] = useState('Student123!');
-  const [passwordStrength, setPasswordStrength] = useState(() => window.checkPasswordStrength?.('Student123!') || null);
+  const location = useLocation();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordStrength, setPasswordStrength] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('session_expired') === '1') {
+      setError('Your session has expired or was invalidated. Please sign in again.');
+    }
+  }, [location.search]);
+
   async function handleSubmit(event) {
     event.preventDefault();
     setError('');
+    const address = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 200 ||
+        !password || new TextEncoder().encode(password).length > 72) {
+      setError('Enter a valid email and password.');
+      return;
+    }
     setLoading(true);
 
     try {
-      const user = await loginAPI(email, password);
+      const user = await loginAPI(address, password);
       navigate(user.role === 'officer' ? '/officer' : '/dashboard', { replace: true });
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
@@ -33,17 +42,10 @@ export default function Login() {
     }
   }
 
-  function useDemo(user) {
-    setEmail(user.email);
-    setPassword(user.accessCode);
-    setPasswordStrength(window.checkPasswordStrength?.(user.accessCode) || null);
-    setError('');
-  }
-
   function handlePasswordChange(event) {
     const value = event.target.value;
     setPassword(value);
-    setPasswordStrength(window.checkPasswordStrength?.(value) || null);
+    setPasswordStrength(value ? window.checkPasswordStrength?.(value) || null : null);
   }
 
   return (
@@ -54,7 +56,7 @@ export default function Login() {
           <Brand />
           <span className="eyebrow light">Role-based access</span>
           <h1>One portal, different responsibilities.</h1>
-          <p>Students manage their own scholarship activity while officers review assigned applications and decisions.</p>
+          <p>Students manage their own scholarship activity while officers review applications and record decisions.</p>
           <div className="privacy-note">
             <ShieldCheck size={20} />
             <div>
@@ -77,7 +79,7 @@ export default function Login() {
             <label htmlFor="email">Email address</label>
             <div className="input-wrap">
               <Mail size={18} />
-              <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+              <input id="email" type="email" maxLength={200} required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             </div>
 
             <label htmlFor="password">Password</label>
@@ -101,20 +103,6 @@ export default function Login() {
             </button>
           </form>
 
-          <div className="demo-accounts">
-            <strong>Demo accounts</strong>
-            {DEMO_USERS.map((user) => (
-              <button type="button" key={user.email} className="demo-account" onClick={() => useDemo(user)}>
-                <span>{user.roleLabel}</span>
-                <small>{user.email}</small>
-                <small>{user.accessCode}</small>
-              </button>
-            ))}
-          </div>
-
-          <div className="login-footnote">
-            Backend-authenticated with bcrypt password hashing and JWT token generation.
-          </div>
         </div>
       </main>
     </div>
